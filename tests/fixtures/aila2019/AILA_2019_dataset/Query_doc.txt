@@ -1,0 +1,3 @@
+AILA_Q1||The petitioner was terminated from service during probation without an inquiry.
+AILA_Q11||A cheque was dishonoured and the accused did not pay within the statutory notice period.
+

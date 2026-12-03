@@ -1,0 +1,2 @@
+{"id": "C1", "text": ["The appellant was a probationer.", "", "Issue raised by the appellant."], "relevant_candidates": ["C2", "C1", "C3"]}
+{"id": "Q9", "text": ["The accused was found with contraband."], "relevant_candidates": ["C4", "C99"]}

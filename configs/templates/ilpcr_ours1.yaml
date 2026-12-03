@@ -1,0 +1,45 @@
+# IL-PCR (IL-TUR pcr folder), Ours-1 template. Not run by tests or the toy ablation.
+# Data: download the pcr/ folder only (gated; see docs/DATASETS.md) into data/raw/il-tur.
+# Assumed format is documented in src/rrlir/data/ilpcr.py; check it against the real files first.
+# Each split is its own candidate pool. For weight learning on dev and evaluation on test, run
+# two configs: first with dataset.split: dev and retrieval.learn_weights set (learn the weights),
+# then with dataset.split: test and the learned weights fixed. Do not mix dev and test in one run.
+# Set the key in the environment (never in this file): export ANTHROPIC_API_KEY=...
+name: ilpcr_ours1_template
+dataset:
+  name: ilpcr
+  path: data/raw/il-tur/pcr
+  split: test            # train | dev | test
+embedding:
+  backend: sentence_transformers
+  model: BAAI/bge-m3     # downloads weights on first use; needs: uv sync --extra dense
+  batch_size: 16
+  max_seq_length: 512
+  device: auto
+  cache_dir: runs/_cache/emb
+segmentation:
+  chunk_tokens: 256
+  overlap_sentences: 0
+tagger:
+  backend: llm           # IL-PCR has no gold roles, so the sentences are tagged by the LLM
+  window: 12
+  context: 4
+  few_shot: 4
+  max_parse_retries: 2
+  llm:
+    provider: anthropic
+    model: claude-haiku-5-5
+    api_key_env: ANTHROPIC_API_KEY
+    temperature: 0.0
+    max_tokens: 1024
+    concurrency: 4
+    # USD per million tokens. Left at 0 (unpriced) until filled in from the provider's pricing page.
+    price_in_per_mtok: 0.0
+    price_out_per_mtok: 0.0
+retrieval:
+  method: role_aware
+  query_mode: roles      # IL-PCR queries are full judgments with citations masked
+  query_roles: [FAC, ISSUE]
+  missing_role: zero
+  drop_roles: [PREAMBLE, NONE]
+  k: 100

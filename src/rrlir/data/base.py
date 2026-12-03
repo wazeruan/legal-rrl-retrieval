@@ -2,11 +2,16 @@
 from __future__ import annotations
 
 import json
+import logging
+import re
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from rrlir.config import DatasetCfg
 from rrlir.types import Dataset, Document, Qrels, Run
+
+log = logging.getLogger(__name__)
+DATASETS_DOC = "docs/DATASETS.md"
 
 # ---------------------------------------------------------------- TREC files
 
@@ -110,6 +115,143 @@ def load_trec_dataset(root: str | Path) -> Dataset:
     )
 
 
+# ---------------------------------------------------------------- helpers shared by benchmark loaders
+
+
+def natural_key(text: str) -> list:
+    """Sort key that puts ``C2`` before ``C10``. Digit runs compare as numbers."""
+    # re.split with a capturing group alternates text and digit tokens, so the types line up.
+    return [int(tok) if tok.isdigit() else tok for tok in re.split(r"(\d+)", text)]
+
+
+def natural_sorted(items: Iterable[str]) -> list[str]:
+    return sorted(items, key=natural_key)
+
+
+def dataset_path(cfg: DatasetCfg) -> Path:
+    """The dataset root from ``cfg.path``; raises if it is missing or does not exist."""
+    if not cfg.path:
+        raise ValueError(f"dataset.path is required for dataset '{cfg.name}' (see {DATASETS_DOC})")
+    root = Path(cfg.path).expanduser()
+    if not root.exists():
+        raise FileNotFoundError(
+            f"{cfg.name}: dataset.path does not exist: {root}. Download and unpack the dataset "
+            f"first; the expected layout is described in {DATASETS_DOC}."
+        )
+    return root
+
+
+def layout_error(name: str, root: Path, missing: str) -> FileNotFoundError:
+    return FileNotFoundError(
+        f"{name}: could not find {missing} under {root} (searched recursively). "
+        f"See {DATASETS_DOC} for the expected layout."
+    )
+
+
+def visible_files(root: Path, pattern: str = "*") -> list[Path]:
+    """Files under ``root`` matching ``pattern``, skipping hidden and macOS ``__MACOSX`` entries."""
+    out = []
+    for p in root.rglob(pattern):
+        rel_parts = p.relative_to(root).parts
+        if any(part.startswith(".") or part == "__MACOSX" for part in rel_parts):
+            continue
+        if p.is_file():
+            out.append(p)
+    return out
+
+
+def read_text_file(path: Path) -> str:
+    """UTF-8 (BOM tolerated), outer whitespace stripped, inner text kept verbatim."""
+    return path.read_text(encoding="utf-8-sig").strip()
+
+
+def read_records(path: Path) -> list[dict]:
+    """Records from a ``.parquet`` file (needs pyarrow), a ``.json`` file, or a ``.jsonl`` file.
+
+    A JSON file may hold a list of records or a dict wrapping one list. Blank lines are skipped.
+    """
+    if path.suffix.lower() == ".parquet":
+        try:
+            import pyarrow.parquet as pq
+        except ImportError as exc:
+            raise ImportError(
+                f"reading {path} needs pyarrow, which is not installed. Run `uv add pyarrow` in the "
+                "project, or export the split to JSONL and point the config at that file."
+            ) from exc
+        return [dict(r) for r in pq.read_table(path).to_pylist()]
+
+    text = path.read_text(encoding="utf-8-sig")
+    if not text.strip():
+        return []
+    try:
+        obj = json.loads(text)
+    except json.JSONDecodeError:
+        obj = None  # not one JSON value: treat as JSONL below
+    if isinstance(obj, dict):
+        if "id" in obj:
+            return [obj]
+        wrapped = [v for v in obj.values() if isinstance(v, list)]
+        obj = wrapped[0] if wrapped else [obj]
+    if isinstance(obj, list):
+        bad = [i for i, r in enumerate(obj) if not isinstance(r, dict) or "id" not in r]
+        if bad:
+            raise ValueError(f"{path}: records must be objects with an 'id' field; record(s) {bad[:5]} are not")
+        return obj
+    records: list[dict] = []
+    for lineno, line in enumerate(text.splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{path}:{lineno}: not valid JSON ({exc})") from exc
+        if isinstance(rec, dict):
+            records.append(rec)
+    return records
+
+
+def build_qrels(
+    pairs: Iterable[tuple[str, str]],
+    query_ids: set[str],
+    corpus_ids: set[str],
+    name: str,
+) -> Qrels:
+    """``(query, candidate)`` pairs become graded qrels with relevance 1.
+
+    A query never counts as its own candidate, so self-matches are dropped. Pairs with an
+    unknown query or a candidate missing from the corpus are dropped too. Each drop is counted
+    and logged once. Queries with no remaining pairs get no entry.
+    """
+    qrels: Qrels = {}
+    self_matches = unknown_query = missing_cand = 0
+    for q, c in pairs:
+        if q not in query_ids:
+            unknown_query += 1
+        elif c == q:
+            self_matches += 1
+        elif c not in corpus_ids:
+            missing_cand += 1
+        else:
+            qrels.setdefault(q, {})[c] = 1
+    if self_matches or unknown_query or missing_cand:
+        log.warning(
+            "%s: dropped qrel pairs: %d self-matches, %d unknown query, %d candidate not in corpus",
+            name, self_matches, unknown_query, missing_cand,
+        )
+    return {q: qrels[q] for q in natural_sorted(qrels)}
+
+
+def log_summary(ds: Dataset) -> None:
+    """Log corpus and query counts and the average number of relevant candidates per query."""
+    counts = [sum(1 for g in ds.qrels.get(q, {}).values() if g >= 1) for q in ds.queries]
+    avg = sum(counts) / len(counts) if counts else 0.0
+    log.info(
+        "%s: %d docs, %d queries, avg relevant/query %.2f (%d queries with no relevant doc); splits: %s",
+        ds.name, len(ds.corpus), len(ds.queries), avg, sum(1 for c in counts if c == 0),
+        {k: len(v) for k, v in ds.splits.items()},
+    )
+
+
 # ---------------------------------------------------------------- registry
 
 
@@ -125,7 +267,31 @@ def _load_trec(cfg: DatasetCfg) -> Dataset:
     return load_trec_dataset(cfg.path)
 
 
-_LOADERS: dict[str, Callable[[DatasetCfg], Dataset]] = {"toy": _load_toy, "trec": _load_trec}
+def _load_aila2019(cfg: DatasetCfg) -> Dataset:
+    from rrlir.data.aila import load_aila2019
+
+    return load_aila2019(cfg)
+
+
+def _load_ilpcr(cfg: DatasetCfg) -> Dataset:
+    from rrlir.data.ilpcr import load_ilpcr
+
+    return load_ilpcr(cfg)
+
+
+def _load_coliee(cfg: DatasetCfg) -> Dataset:
+    from rrlir.data.coliee import load_coliee
+
+    return load_coliee(cfg)
+
+
+_LOADERS: dict[str, Callable[[DatasetCfg], Dataset]] = {
+    "toy": _load_toy,
+    "trec": _load_trec,
+    "aila2019": _load_aila2019,
+    "ilpcr": _load_ilpcr,
+    "coliee": _load_coliee,
+}
 
 
 def load_dataset(cfg: DatasetCfg) -> Dataset:

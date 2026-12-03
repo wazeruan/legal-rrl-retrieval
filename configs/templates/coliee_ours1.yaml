@@ -1,0 +1,46 @@
+# COLIEE Task 1 (case law retrieval), Ours-1 template. Not run by tests or the toy ablation.
+# Data: not publicly downloadable; obtain it from the COLIEE organisers (see docs/DATASETS.md).
+# Assumed layout is documented in src/rrlir/data/coliee.py; check it against the real files first.
+# path holds task1_train_files_<year>/ and task1_train_labels_<year>.json.
+# split: dev is a deterministic 20% of the train-year queries. Use test only for a test year,
+# where the loader returns every query. If you enable retrieval.learn_weights here, set
+# learn_weights.split: train — learning on the evaluated split (dev) gives optimistic results.
+# Set the key in the environment (never in this file): export ANTHROPIC_API_KEY=...
+name: coliee_ours1_template
+dataset:
+  name: coliee
+  path: data/raw/coliee/2025
+  split: dev             # train | dev | test | all
+embedding:
+  backend: sentence_transformers
+  model: BAAI/bge-m3     # downloads weights on first use; needs: uv sync --extra dense
+  batch_size: 16
+  max_seq_length: 512
+  device: auto
+  cache_dir: runs/_cache/emb
+segmentation:
+  chunk_tokens: 256
+  overlap_sentences: 0
+tagger:
+  backend: llm           # COLIEE has no gold roles, so the case files are tagged by the LLM
+  window: 12
+  context: 4
+  few_shot: 4
+  max_parse_retries: 2
+  llm:
+    provider: anthropic
+    model: claude-haiku-5-5
+    api_key_env: ANTHROPIC_API_KEY
+    temperature: 0.0
+    max_tokens: 1024
+    concurrency: 4
+    # USD per million tokens. Left at 0 (unpriced) until filled in from the provider's pricing page.
+    price_in_per_mtok: 0.0
+    price_out_per_mtok: 0.0
+retrieval:
+  method: role_aware
+  query_mode: roles      # COLIEE queries are full judgments with citations masked
+  query_roles: [FAC, ISSUE]
+  missing_role: zero
+  drop_roles: [PREAMBLE, NONE]
+  k: 100

@@ -1,0 +1,4 @@
+{"id": "C1", "text": ["Candidate one first sentence.", "Candidate one second sentence."], "relevant_candidates": null}
+{"id": "C2", "text": ["Candidate two."], "relevant_candidates": null}
+{"id": "C3", "text": ["Candidate three is about bail."], "relevant_candidates": null}
+{"id": "C4", "text": ["Candidate four concerns a cheque."], "relevant_candidates": null}

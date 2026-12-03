@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dense = ["sentence-transformers>=3.0", "faiss-cpu>=1.8"]
+dense = ["sentence-transformers>=3.0"]
 llm = ["anthropic>=0.40", "openai>=1.50"]
 supervised = ["torch>=2.2", "transformers>=4.44"]
 dev = ["pytest>=8"]

@@ -48,7 +48,12 @@ class Dataset:
     splits: dict[str, list[str]] = field(default_factory=dict)
 
     def query_subset(self, split: Optional[str]) -> dict[str, Document]:
-        if split is None or split == "all" or split not in self.splits:
+        """Queries of ``split``. ``None``/"all", or a dataset that declares no splits = every query.
+        A split the dataset does not declare is an error, never a silent fallback to all queries
+        (that would let weight learning see the evaluation queries)."""
+        if split is None or not self.splits or (split == "all" and "all" not in self.splits):
             return self.queries
+        if split not in self.splits:
+            raise ValueError(f"dataset {self.name!r} has no query split {split!r}; available: {sorted(self.splits)}")
         keep = set(self.splits[split])
         return {q: d for q, d in self.queries.items() if q in keep}

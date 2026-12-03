@@ -178,7 +178,16 @@ def _build_components(cfg: Config, embedder: Embedder, indexes: dict[str, Segmen
 
 def _learn_weights(cfg: Config, ds: Dataset, role: RoleAwareRetriever) -> dict[str, float]:
     lw = cfg.retrieval.learn_weights
+    if not ds.splits:
+        raise ValueError(f"learn_weights needs declared query splits, but dataset {ds.name!r} has none "
+                         "(add splits.json, or set retrieval.learn_weights.method: none)")
     queries = ds.query_subset(lw.split)
+    overlap = set(queries) & set(ds.query_subset(cfg.dataset.split))
+    if overlap:
+        raise ValueError(
+            f"learn_weights.split {lw.split!r} shares {len(overlap)} queries with the evaluation split "
+            f"{cfg.dataset.split!r}; learning on evaluated queries gives optimistic results"
+        )
     qrels: Qrels = {q: ds.qrels[q] for q in queries if q in ds.qrels}
     features = role.role_features(queries)
     presence = role.role_presence()

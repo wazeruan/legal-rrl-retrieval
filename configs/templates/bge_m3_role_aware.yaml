@@ -18,7 +18,7 @@ segmentation:
   chunk_tokens: 256
   overlap_sentences: 0
 tagger:
-  backend: gold          # or llm / supervised once those milestones land
+  backend: gold          # gold (dataset labels) | llm | supervised | none
 retrieval:
   method: role_aware
   query_mode: roles
