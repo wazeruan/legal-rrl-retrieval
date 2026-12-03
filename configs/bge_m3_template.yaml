@@ -1,0 +1,28 @@
+# Template for dense retrieval with a sentence-transformers model (not run by the toy ablation).
+# Requires the optional dependency group: uv sync --extra dense
+name: bge_m3_role_aware_template
+dataset:
+  name: trec            # point to a directory in the trec layout
+  path: data/REPLACE_ME
+  split: test
+embedding:
+  backend: sentence_transformers
+  model: BAAI/bge-m3     # downloads weights on first use
+  batch_size: 16
+  max_seq_length: 512
+  query_prefix: ""       # bge-m3 needs no prefixes; e5 models use "query: " / "passage: "
+  passage_prefix: ""
+  device: auto           # mps -> cuda -> cpu
+  cache_dir: runs/_cache/emb
+segmentation:
+  chunk_tokens: 256
+  overlap_sentences: 0
+tagger:
+  backend: gold          # or llm / supervised once those milestones land
+retrieval:
+  method: role_aware
+  query_mode: roles
+  query_roles: [FAC, ISSUE]
+  missing_role: zero
+  drop_roles: [PREAMBLE, NONE]
+  k: 100

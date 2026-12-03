@@ -1,0 +1,21 @@
+# Uniform weights over all roles, averaged over the roles present in each doc.
+# Paired ablation: toy_ours1_uniform (all roles) vs toy_ours2_role_filter (PREAMBLE/NONE dropped before indexing).
+name: toy_ours2_role_filter
+dataset:
+  name: toy
+  split: test
+embedding:
+  backend: hashing
+  dim: 512
+tagger:
+  backend: gold
+segmentation:
+  chunk_tokens: 40
+retrieval:
+  method: role_aware
+  query_mode: roles
+  query_roles: [FAC, ISSUE]
+  missing_role: renormalize
+  role_weights: {PREAMBLE: 1, FAC: 1, RLC: 1, ISSUE: 1, ARG_PETITIONER: 1, ARG_RESPONDENT: 1, ANALYSIS: 1, STA: 1, PRE_RELIED: 1, PRE_NOT_RELIED: 1, RATIO: 1, RPC: 1, NONE: 1}
+  drop_roles: [PREAMBLE, NONE]
+  k: 100

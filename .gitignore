@@ -1,0 +1,23 @@
+# secrets
+.env
+.env.*
+*.key
+credentials*.json
+# envs
+.venv/
+venv/
+# caches
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.cache/
+# data, outputs, builds
+data/*
+!data/README.md
+runs/
+dist/
+build/
+*.egg-info/
+.DS_Store

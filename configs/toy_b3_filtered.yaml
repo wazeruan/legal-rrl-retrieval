@@ -1,0 +1,16 @@
+name: toy_b3_filtered
+dataset:
+  name: toy
+  split: test
+embedding:
+  backend: hashing
+  dim: 512
+tagger:
+  backend: gold
+segmentation:
+  chunk_tokens: 40
+  overlap_sentences: 0
+retrieval:
+  method: dense_chunk
+  drop_roles: [PREAMBLE, NONE]
+  k: 100

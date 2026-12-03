@@ -1,0 +1,21 @@
+name: toy_ours1_learned_logreg
+dataset:
+  name: toy
+  split: test
+embedding:
+  backend: hashing
+  dim: 512
+tagger:
+  backend: gold
+segmentation:
+  chunk_tokens: 40
+  overlap_sentences: 0
+retrieval:
+  method: role_aware
+  query_mode: roles
+  query_roles: [FAC, ISSUE]
+  k: 100
+  learn_weights:
+    method: logreg
+    split: dev
+    negatives_per_query: 20

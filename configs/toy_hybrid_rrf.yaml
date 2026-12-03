@@ -1,0 +1,20 @@
+name: toy_hybrid_rrf
+dataset:
+  name: toy
+  split: test
+embedding:
+  backend: hashing
+  dim: 512
+tagger:
+  backend: gold
+segmentation:
+  chunk_tokens: 40
+  overlap_sentences: 0
+retrieval:
+  method: hybrid
+  fusion:
+    components: [bm25, role_aware]
+    k_rrf: 60
+  query_mode: roles
+  query_roles: [FAC, ISSUE]
+  k: 100
