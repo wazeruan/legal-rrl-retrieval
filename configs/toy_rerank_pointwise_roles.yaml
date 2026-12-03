@@ -1,0 +1,28 @@
+# First stage: role-aware retrieval. LLM pointwise rerank of the top 10, role-structured text.
+# Mock LLM: offline, deterministic (word-overlap grader), not a real relevance judgment.
+name: toy_rerank_pointwise_roles
+dataset:
+  name: toy
+  split: test
+embedding:
+  backend: hashing
+  dim: 512
+tagger:
+  backend: gold
+segmentation:
+  chunk_tokens: 40
+  overlap_sentences: 0
+retrieval:
+  method: role_aware
+  query_mode: roles
+  query_roles: [FAC, ISSUE]
+  missing_role: zero
+  k: 100
+rerank:
+  enabled: true
+  mode: pointwise
+  top_k: 10
+  representation: roles
+  token_budget: 200
+  llm:
+    provider: mock

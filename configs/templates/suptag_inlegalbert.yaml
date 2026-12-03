@@ -1,0 +1,39 @@
+# Supervised rhetorical-role tagger with the InLegalBERT encoder (law-ai/InLegalBERT, ~0.5 GB).
+# The first training or tagging run downloads the encoder into the Hugging Face cache; later runs
+# load it from there. Train first, then run: uv run rrlir train-tagger configs/templates/suptag_inlegalbert.yaml
+# Dataset: LegalEval RR json files (BUILD) under data/raw/legaleval_rr/.
+name: suptag_inlegalbert_template
+dataset:
+  name: trec            # point to a directory in the trec layout
+  path: data/REPLACE_ME
+  split: test
+embedding:
+  backend: hashing
+  dim: 512
+tagger:
+  backend: supervised
+  supervised:
+    encoder: law-ai/InLegalBERT
+    tiny_random_encoder: false
+    context: bilstm
+    hidden: 256
+    max_sentence_tokens: 128
+    epochs: 5
+    lr: 2.0e-5
+    head_lr: 1.0e-3
+    batch_docs: 1
+    freeze_encoder: false
+    train_path: data/raw/legaleval_rr/train.json
+    dev_path: data/raw/legaleval_rr/dev.json
+    checkpoint: runs/_models/suptag_inlegalbert.pt
+    device: auto
+segmentation:
+  chunk_tokens: 256
+  overlap_sentences: 0
+retrieval:
+  method: role_aware
+  query_mode: roles
+  query_roles: [FAC, ISSUE]
+  missing_role: zero
+  drop_roles: [PREAMBLE, NONE]
+  k: 100

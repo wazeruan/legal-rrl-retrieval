@@ -8,8 +8,11 @@ import typer
 
 from rrlir import pipeline
 from rrlir.config import Config, load_config, parse_overrides
+from rrlir.data.base import load_dataset
 from rrlir.eval.report import regenerate_markdown
 from rrlir.eval.significance import paired_randomisation_test
+from rrlir.preprocess.sentences import prepare_document
+from rrlir.tagging.llm_tagger import estimate_rerank_cost, estimate_tagging_cost, usd_cost
 from rrlir.utils.common import read_json, setup_logging
 
 app = typer.Typer(help="Rhetorical-role-aware legal case retrieval.", no_args_is_help=True)
@@ -27,6 +30,44 @@ def _load(config: Path, overrides: Optional[list[str]]) -> Config:
 def tag(config: ConfigArg, set_: SetOpt = None) -> None:
     """Tag corpus and queries with rhetorical roles."""
     pipeline.stage_tag(_load(config, set_))
+
+
+@app.command("estimate-cost")
+def estimate_cost(config: ConfigArg, set_: SetOpt = None) -> None:
+    """Dry run, no LLM calls: count calls and estimate tokens and USD for LLM tagging (and reranking if enabled)."""
+    cfg = _load(config, set_)
+    ds = load_dataset(cfg.dataset)
+    for doc in [*ds.corpus.values(), *ds.queries.values()]:
+        prepare_document(doc, cfg.preprocess.splitter, cfg.preprocess.min_sentence_chars)
+    tag = estimate_tagging_cost([*ds.corpus.values(), *ds.queries.values()], cfg.labels, cfg.tagger)
+    tag_usd = usd_cost(tag["input_tokens"], tag["output_tokens"], cfg.tagger.llm)
+    typer.echo(f"tagging: {tag['documents']} documents, {tag['sentences']} sentences, "
+               f"{tag['calls']} calls, ~{tag['input_tokens']:,} input tokens, "
+               f"~{tag['output_tokens']:,} output tokens, ~${tag_usd:.4f}")
+    total_calls = tag["calls"]
+    total_in, total_out, total_usd = tag["input_tokens"], tag["output_tokens"], tag_usd
+    if cfg.rerank.enabled:
+        n_queries = len(ds.query_subset(cfg.dataset.split))
+        rr = estimate_rerank_cost(n_queries, cfg.rerank)
+        rr_usd = usd_cost(rr["input_tokens"], rr["output_tokens"], cfg.rerank.llm)
+        typer.echo(f"rerank ({rr['mode']}, approximate): {n_queries} queries, {rr['calls']} calls, "
+                   f"~{rr['input_tokens']:,} input tokens, ~{rr['output_tokens']:,} output tokens, ~${rr_usd:.4f}")
+        total_calls += rr["calls"]
+        total_in += rr["input_tokens"]
+        total_out += rr["output_tokens"]
+        total_usd += rr_usd
+    typer.echo(f"total: {total_calls} calls, ~{total_in:,} input tokens, ~{total_out:,} output tokens, "
+               f"~${total_usd:.4f} (ignores caches; prices from config, 0 means unpriced)")
+
+
+@app.command("train-tagger")
+def train_tagger(config: ConfigArg, set_: SetOpt = None) -> None:
+    """Train the supervised rhetorical-role tagger and write its checkpoint (prints dev macro-F1)."""
+    from rrlir.tagging.supervised.train import train_from_config
+
+    path, dev_f1 = train_from_config(_load(config, set_))
+    typer.echo(f"checkpoint: {path}")
+    typer.echo("dev macro-F1: n/a (no dev documents)" if dev_f1 is None else f"dev macro-F1: {dev_f1:.4f}")
 
 
 @app.command()

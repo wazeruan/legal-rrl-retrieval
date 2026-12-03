@@ -1,0 +1,23 @@
+name: toy_llmtag_mock_ours1
+dataset:
+  name: toy
+  split: test
+embedding:
+  backend: hashing
+  dim: 512
+tagger:
+  backend: llm
+  window: 8
+  context: 2
+  few_shot: 4
+  llm:
+    provider: mock
+segmentation:
+  chunk_tokens: 40
+  overlap_sentences: 0
+retrieval:
+  method: role_aware
+  query_mode: roles
+  query_roles: [FAC, ISSUE]
+  missing_role: zero
+  k: 100

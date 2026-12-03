@@ -1,0 +1,30 @@
+# First stage: role-aware retrieval. LLM listwise rerank of the top 10 with a sliding window of 5, step 2.
+# Mock LLM: offline, deterministic (word-overlap ranking), not a real relevance judgment.
+name: toy_rerank_listwise_roles
+dataset:
+  name: toy
+  split: test
+embedding:
+  backend: hashing
+  dim: 512
+tagger:
+  backend: gold
+segmentation:
+  chunk_tokens: 40
+  overlap_sentences: 0
+retrieval:
+  method: role_aware
+  query_mode: roles
+  query_roles: [FAC, ISSUE]
+  missing_role: zero
+  k: 100
+rerank:
+  enabled: true
+  mode: listwise
+  top_k: 10
+  representation: roles
+  token_budget: 200
+  listwise_window: 5
+  listwise_step: 2
+  llm:
+    provider: mock

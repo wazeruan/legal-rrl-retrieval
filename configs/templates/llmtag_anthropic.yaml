@@ -1,0 +1,37 @@
+# LLM tagging with the Anthropic API. Not run by tests or the toy ablation.
+# Set the key in the environment (never in this file): export ANTHROPIC_API_KEY=...
+# Dry run first: uv run rrlir estimate-cost configs/templates/llmtag_anthropic.yaml
+name: llmtag_anthropic_template
+dataset:
+  name: trec            # point to a directory in the trec layout
+  path: data/REPLACE_ME
+  split: test
+embedding:
+  backend: hashing
+  dim: 512
+tagger:
+  backend: llm
+  window: 12
+  context: 4
+  few_shot: 4
+  max_parse_retries: 2
+  llm:
+    provider: anthropic
+    model: claude-haiku-5-5
+    api_key_env: ANTHROPIC_API_KEY
+    temperature: 0.0
+    max_tokens: 1024
+    concurrency: 4
+    # USD per million tokens. Left at 0 (unpriced) until filled in from the provider's pricing page.
+    price_in_per_mtok: 0.0
+    price_out_per_mtok: 0.0
+segmentation:
+  chunk_tokens: 256
+  overlap_sentences: 0
+retrieval:
+  method: role_aware
+  query_mode: roles
+  query_roles: [FAC, ISSUE]
+  missing_role: zero
+  drop_roles: [PREAMBLE, NONE]
+  k: 100

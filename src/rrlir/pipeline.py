@@ -21,12 +21,16 @@ from rrlir.eval.report import update_results, write_metrics
 from rrlir.eval.rrl_f1 import rrl_scores
 from rrlir.index.build import build_chunk_index, build_doc_index, build_role_index
 from rrlir.index.store import SegmentIndex
+from rrlir.llm import build_llm
+from rrlir.llm.prompt_format import PURPOSE_RERANK_LISTWISE, PURPOSE_RERANK_POINTWISE
+from rrlir.llm.usage import LoggedLLM
 from rrlir.preprocess.sentences import prepare_document
 from rrlir.retrieve.base import Retriever
 from rrlir.retrieve.bm25 import BM25Retriever
 from rrlir.retrieve.dense_chunk import DenseChunkRetriever
 from rrlir.retrieve.dense_doc import DenseDocRetriever
 from rrlir.retrieve.fusion import rrf
+from rrlir.rerank import build_reranker
 from rrlir.retrieve.role_aware import RoleAwareRetriever
 from rrlir.tagging import build_tagger
 from rrlir.types import Dataset, Qrels, Run
@@ -41,6 +45,8 @@ RUN_FIRST = "run_first_stage.trec"
 RUN_FINAL = "run_final.trec"
 LEARNED = "learned_weights.json"
 METRICS = "metrics.json"
+RERANK_STATS = "rerank_stats.json"
+_RERANK_PURPOSES = (PURPOSE_RERANK_POINTWISE, PURPOSE_RERANK_LISTWISE)
 
 # index kinds needed by each retrieval method
 _INDEX_KINDS = {"bm25": (), "dense_doc": ("doc",), "dense_chunk": ("chunk",), "role_aware": ("role",)}
@@ -209,11 +215,55 @@ def stage_retrieve(cfg: Config) -> None:
     log.info("wrote %d queries to %s", len(run), cfg.out / RUN_FIRST)
 
 
+def _rerank_label(cfg: Config) -> str:
+    rr = cfg.rerank
+    return "off" if not rr.enabled else f"{rr.mode}/{rr.representation}@{rr.top_k}"
+
+
+def _usage_since(logger, before: int) -> dict:
+    """Rerank LLM calls logged after position ``before`` of the usage log (billed tokens only for input/output)."""
+    recs = [r for r in logger.records()[before:] if r.get("purpose") in _RERANK_PURPOSES] if logger else []
+    billed = [r for r in recs if not r.get("cached")]
+    return {
+        "calls": len(recs),
+        "cached_calls": len(recs) - len(billed),
+        "input_tokens": sum(int(r.get("input_tokens", 0)) for r in billed),
+        "output_tokens": sum(int(r.get("output_tokens", 0)) for r in billed),
+        "cost_usd": round(sum(float(r.get("cost_usd", 0.0)) for r in recs), 6),
+    }
+
+
 def stage_rerank(cfg: Config) -> None:
-    """LLM reranking is not implemented yet. When disabled, the final run is the first-stage run."""
-    if cfg.rerank.enabled:
-        raise NotImplementedError("reranking is milestone 3")
-    shutil.copyfile(cfg.out / RUN_FIRST, cfg.out / RUN_FINAL)
+    """Rerank the first-stage run with the LLM, write run_final.trec and rerank_stats.json.
+
+    When reranking is disabled the final run is a copy of the first-stage run.
+    Roles are needed only for the ``roles`` representation; ``raw`` skips tags.json.
+    """
+    if not cfg.rerank.enabled:
+        shutil.copyfile(cfg.out / RUN_FIRST, cfg.out / RUN_FINAL)
+        return
+    rr = cfg.rerank
+    ds = _load_tagged(cfg) if rr.representation == "roles" else load_dataset(cfg.dataset)
+    if rr.representation != "roles":
+        _prepare(ds, cfg)
+    first = read_run_trec(cfg.out / RUN_FIRST)
+    missing = [q for q in first if q not in ds.queries]
+    if missing:
+        raise KeyError(f"first-stage run has queries not in the dataset: {missing[:5]}")
+    queries = {q: ds.queries[q] for q in first}
+
+    client = build_llm(rr.llm)
+    logger = client.logger if isinstance(client, LoggedLLM) else None
+    before = len(logger.records()) if logger else 0
+    reranker = build_reranker(rr, client)
+    final, counters = reranker.rerank(queries, first, ds.corpus)
+    write_run_trec(final, cfg.out / RUN_FINAL, tag=cfg.name)
+
+    stats = {"config": cfg.name, "rerank": _rerank_label(cfg), "model": rr.llm.model,
+             "provider": rr.llm.provider, **counters, **_usage_since(logger, before)}
+    write_json(cfg.out / RERANK_STATS, stats)
+    log.info("reranked %d queries (%s): %d calls, %d cached, %d parse failures",
+             len(queries), _rerank_label(cfg), stats["calls"], stats["cached_calls"], counters["parse_failures"])
 
 
 def stage_evaluate(cfg: Config) -> dict:
@@ -224,6 +274,9 @@ def stage_evaluate(cfg: Config) -> dict:
     run_path = cfg.out / RUN_FINAL if (cfg.out / RUN_FINAL).exists() else cfg.out / RUN_FIRST
     run = read_run_trec(run_path)
     res = evaluate(run, qrels, cfg.eval.cutoffs, cfg.eval.ndcg_cutoff)
+    first_res = None
+    if cfg.rerank.enabled and (cfg.out / RUN_FIRST).exists():
+        first_res = evaluate(read_run_trec(cfg.out / RUN_FIRST), qrels, cfg.eval.cutoffs, cfg.eval.ndcg_cutoff)
     rrl_path = cfg.out / RRL
     rrl_macro = read_json(rrl_path)["macro_f1"] if rrl_path.exists() else None
     metrics = {
@@ -234,7 +287,7 @@ def stage_evaluate(cfg: Config) -> dict:
         "query_mode": cfg.retrieval.query_mode,
         "drop_roles": cfg.retrieval.drop_roles,
         "learn_weights": cfg.retrieval.learn_weights.method,
-        "rerank": "off" if not cfg.rerank.enabled else f"{cfg.rerank.mode}/{cfg.rerank.representation}",
+        "rerank": _rerank_label(cfg),
         "tagger": cfg.tagger.backend,
         "embedding": cfg.embedding.backend,
         "n_queries": res["n_queries"],
@@ -242,6 +295,8 @@ def stage_evaluate(cfg: Config) -> dict:
         "rrl_macro_f1": rrl_macro,
         "per_query": res["per_query"],
     }
+    if first_res is not None:
+        metrics["first_stage"] = first_res["means"]
     write_metrics(cfg.out / METRICS, metrics)
     row = {
         "config": cfg.name,
@@ -256,6 +311,8 @@ def stage_evaluate(cfg: Config) -> dict:
         **res["means"],
         "rrl_macro_f1": rrl_macro,
     }
+    if first_res is not None:
+        row["map_first_stage"] = first_res["means"]["map"]
     update_results(cfg.results_dir, row)
     log.info("evaluated %s on %s: %s", cfg.name, cfg.dataset.split,
              {k: round(v, 4) for k, v in res["means"].items()})
@@ -264,8 +321,6 @@ def stage_evaluate(cfg: Config) -> dict:
 
 def run_all(cfg: Config) -> dict:
     """Seed, log to ``cfg.out/run.log``, save the resolved config, then run every stage."""
-    if cfg.rerank.enabled:
-        raise NotImplementedError("reranking is milestone 3")
     set_seed(cfg.seed)
     cfg.out.mkdir(parents=True, exist_ok=True)
     setup_logging(log_file=cfg.out / "run.log")

@@ -1,0 +1,42 @@
+# Template: LLM reranking with a self-hosted OpenAI-compatible server such as vLLM (not run by the toy ablation).
+# Start the server first, e.g. vllm serve <model> --port 8000. No API key is needed for a local server.
+name: rerank_vllm_template
+dataset:
+  name: trec            # point to a directory in the trec layout
+  path: data/REPLACE_ME
+  split: test
+embedding:
+  backend: sentence_transformers
+  model: BAAI/bge-m3
+  device: auto
+  cache_dir: runs/_cache/emb
+segmentation:
+  chunk_tokens: 256
+  overlap_sentences: 0
+tagger:
+  backend: gold          # or llm / supervised once those milestones land
+retrieval:
+  method: role_aware
+  query_mode: roles
+  query_roles: [FAC, ISSUE]
+  missing_role: zero
+  drop_roles: [PREAMBLE, NONE]
+  k: 100
+rerank:
+  enabled: true
+  mode: listwise         # or pointwise
+  top_k: 50
+  representation: roles
+  token_budget: 768
+  listwise_window: 10
+  listwise_step: 5
+  llm:
+    provider: openai
+    model: REPLACE_WITH_SERVED_MODEL_NAME
+    base_url: http://localhost:8000/v1
+    temperature: 0.0
+    max_tokens: 1024
+    max_retries: 3
+    cache_dir: runs/_cache/llm
+    usage_log: runs/_cache/llm_usage.jsonl
+    concurrency: 4

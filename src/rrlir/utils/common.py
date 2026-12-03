@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import random
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -43,9 +44,11 @@ def stable_hash(obj: Any) -> str:
 def write_json(path: str | Path, obj: Any) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(obj, indent=2, ensure_ascii=False, default=str))
-    tmp.replace(path)
+    # unique temp file in the same dir, so concurrent writers never share a temp name
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    with os.fdopen(fd, "w") as f:
+        f.write(json.dumps(obj, indent=2, ensure_ascii=False, default=str))
+    os.replace(tmp, path)
 
 
 def read_json(path: str | Path) -> Any:

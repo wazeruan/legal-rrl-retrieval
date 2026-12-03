@@ -17,7 +17,15 @@ def _toy_configs() -> list[Path]:
 
 def test_every_toy_config_runs_and_is_reported(tmp_path: Path) -> None:
     results = tmp_path / "res"
-    overrides = {"results_dir": str(results), "embedding": {"cache_dir": str(tmp_path / "cache")}}
+    c = tmp_path / "cache"
+    llm = {"cache_dir": str(c / "llm"), "usage_log": str(c / "usage.jsonl")}
+    overrides = {
+        "results_dir": str(results),
+        "embedding": {"cache_dir": str(c / "emb")},
+        "tagger": {"cache_dir": str(c / "tags"), "llm": llm,
+                   "supervised": {"checkpoint": str(c / "models" / "rr_tagger.pt")}},
+        "rerank": {"llm": llm},
+    }
     means: dict[str, dict[str, float]] = {}
     names = []
     for path in _toy_configs():

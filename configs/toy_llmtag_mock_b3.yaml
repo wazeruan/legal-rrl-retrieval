@@ -1,0 +1,21 @@
+name: toy_llmtag_mock_b3
+dataset:
+  name: toy
+  split: test
+embedding:
+  backend: hashing
+  dim: 512
+tagger:
+  backend: llm
+  window: 8
+  context: 2
+  few_shot: 4
+  llm:
+    provider: mock
+segmentation:
+  chunk_tokens: 40
+  overlap_sentences: 0
+retrieval:
+  method: dense_chunk
+  drop_roles: [PREAMBLE, NONE]
+  k: 100

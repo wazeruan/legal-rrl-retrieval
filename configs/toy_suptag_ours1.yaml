@@ -1,0 +1,31 @@
+name: toy_suptag_ours1
+# Role-aware retrieval (as toy_ours1_role_aware) with supervised tags instead of gold.
+# The encoder is a random tiny BERT (offline). `rrlir train-tagger` trains it on the toy corpus
+# (80% train, 20% deterministic dev holdout) and writes the checkpoint below; `run` does the same
+# on first use when the checkpoint is missing.
+dataset:
+  name: toy
+  split: test
+embedding:
+  backend: hashing
+  dim: 512
+tagger:
+  backend: supervised
+  supervised:
+    tiny_random_encoder: true
+    context: bilstm
+    hidden: 64
+    epochs: 3
+    lr: 3.0e-3
+    head_lr: 3.0e-3
+    device: cpu
+    checkpoint: runs/_models/toy_rr_tagger.pt
+segmentation:
+  chunk_tokens: 40
+  overlap_sentences: 0
+retrieval:
+  method: role_aware
+  query_mode: roles
+  query_roles: [FAC, ISSUE]
+  missing_role: zero
+  k: 100
