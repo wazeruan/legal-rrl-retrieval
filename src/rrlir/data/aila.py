@@ -1,6 +1,7 @@
 """FIRE AILA 2019 Task 1 (prior case retrieval) loader.
 
-Assumed format, from the public task description; NOT verified against the real files.
+Format checked against the real Zenodo release (md5 07f9621e385ff0d4540ce8dfd76b0c21) on 2026-12-02:
+2914 case docs, 50 queries, 195 relevant pairs; the judgments file has CRLF line endings.
 Expected: the unzipped ``AILA_2019_dataset.zip`` under ``dataset.path``. The three items are
 searched recursively, so an extra top-level folder is fine.
 

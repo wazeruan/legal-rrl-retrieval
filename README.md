@@ -189,7 +189,7 @@ tests/              unit tests (splitter, segmentation, role scoring, metrics, C
 
 ## Known limitations
 
-- The AILA, IL-PCR and COLIEE loaders were written against the layouts assumed in their docstrings, which come from public documentation. They have not yet been checked against the real files.
+- The AILA loader has been checked against the real release; BM25 on its test split (Q11–Q50) gives MAP 0.124 (`configs/aila2019_b1_bm25.yaml`). The IL-PCR and COLIEE loaders were written against the layouts in their docstrings, which come from public documentation, and have not yet been checked against the real files.
 - The real model and LLM paths (bge-m3, InLegalBERT, Anthropic, vLLM) are implemented but were not run while building this, because that needs downloads or API keys. The tests use offline stand-ins:
   - the supervised tagger runs with a tiny random encoder;
   - the OpenAI-compatible client runs against a fake SDK;

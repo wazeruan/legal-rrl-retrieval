@@ -1,0 +1,11 @@
+# B1 (BM25) on the real FIRE AILA 2019 Task 1 test split (Q11-Q50). Needs data/raw/aila2019 (docs/DATASETS.md).
+name: aila2019_b1_bm25
+dataset:
+  name: aila2019
+  path: data/raw/aila2019
+  split: test
+tagger:
+  backend: none   # BM25 needs no roles
+retrieval:
+  method: bm25
+  k: 100

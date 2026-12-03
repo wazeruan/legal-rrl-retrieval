@@ -1,6 +1,6 @@
 # Datasets: access and expected layout
 
-Access terms, sizes and URLs were taken from the dataset pages and papers on 2026-12-02. Nothing has been downloaded yet, so the sizes, checksum and file links are not verified. Access terms change, so re-check before relying on them. Nothing here is downloaded automatically.
+Access terms, sizes and URLs were taken from the dataset pages and papers on 2026-12-02. Of these, only the AILA zip (20.7 MB, md5 matches) has been downloaded and checked; the other sizes and links are not verified. Access terms change, so re-check before relying on them. Nothing here is downloaded automatically.
 
 All loaders return the same `Dataset` (corpus, queries, TREC-style qrels, optional query splits).
 The generic `trec` loader reads any directory in this layout:
@@ -24,7 +24,7 @@ data/<name>/
 Notes:
 - AILA queries are short fact descriptions, not full judgments. They have no roles, so use `retrieval.query_mode: whole` for AILA, or tag the query as well (expected to come out mostly as FAC; not yet tested).
 - In IL-PCR and COLIEE the query is a full judgment whose citations are suppressed in the source data (COLIEE uses `FRAGMENT_SUPPRESSED` placeholders, which the loader keeps verbatim). There, `query_mode: roles` or `role_matched` is the intended setting.
-- **The AILA, IL-PCR and COLIEE file formats below are assumptions from public documentation, not yet checked against the real files.** Each loader's docstring states its exact assumption.
+- **AILA's format was checked against the real Zenodo release on 2026-12-02** (checksum matched; 2,914 docs, 50 queries, 195 relevant pairs). **The IL-PCR and COLIEE formats below are still assumptions from public documentation.** Each loader's docstring states its exact assumption.
 
 **Assumed layouts and derived splits**
 - **AILA** (`dataset.path: data/raw/aila2019`, searched recursively):
